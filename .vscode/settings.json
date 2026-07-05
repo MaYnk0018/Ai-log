@@ -1,0 +1,5 @@
+{
+    "java.debug.settings.onBuildFailureProceed": true,
+    "git.ignoreLimitWarning": true,
+    "java.compile.nullAnalysis.mode": "disabled"
+}

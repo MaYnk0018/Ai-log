@@ -1,0 +1,22 @@
+server:
+  port: 3000
+
+spring:
+  application:
+    name: api-gateway
+  kafka:
+    bootstrap-servers: ${KAFKA_BROKERS:localhost:9092}
+
+logmind:
+  upstream:
+    logmind: ${LOGMIND_URL:http://localhost:8080}
+    anomaly: ${ANOMALY_URL:http://localhost:3003}
+    ai: ${AI_URL:http://localhost:3004}
+    alert: ${ALERT_URL:http://localhost:3005}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
