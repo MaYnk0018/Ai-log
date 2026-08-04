@@ -2,6 +2,15 @@ spring:
   application:
     name: ai-analysis-service
 
+  cache:
+    type: redis
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 2000ms
+
   kafka:
     bootstrap-servers: ${KAFKA_BROKERS:localhost:9092}
     producer:

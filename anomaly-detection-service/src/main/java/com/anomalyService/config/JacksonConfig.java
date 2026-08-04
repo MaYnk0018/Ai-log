@@ -8,7 +8,7 @@ import com.fasterxml.jackson.databind.SerializationFeature;
 
 @Configuration
 public class JacksonConfig {
-
+    //Need Date in localDateFormat not in timestamps
     @Bean
     public Jackson2ObjectMapperBuilderCustomizer javaTimeJacksonCustomizer() {
         return builder -> builder.featuresToDisable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);

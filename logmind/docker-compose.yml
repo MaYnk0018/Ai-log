@@ -27,6 +27,16 @@ services:
       retries: 5
 
 
+  redis:
+    image: redis:7-alpine
+    container_name: logmind-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/var/lib/redis
+
   zookeeper:
     image: confluentinc/cp-zookeeper:7.6.0
     container_name: logmind-zookeeper
@@ -53,3 +63,4 @@ services:
 
 volumes:
   mysql_data:
+  redis_data:

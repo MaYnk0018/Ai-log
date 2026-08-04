@@ -8,7 +8,8 @@ import com.aiService.dto.ParsedIncident;
 import com.aiService.entities.IncidentEntity;
 import com.aiService.publisher.AiResultPublisher;
 import com.aiService.repository.AnomalyRepository;
-import com.aiService.repository.IncidentRepository;
+import com.aiService.service.IncidentCacheService;
+import com.aiService.service.IncidentMemoryService;
 import com.aiService.claude.ResponseParser;
 import com.aiService.llm.LlmClient;
 import lombok.RequiredArgsConstructor;
@@ -23,7 +24,8 @@ public class AnomalyConsumer {
 
     private final LlmClient llmClient;
     private final ResponseParser responseParser;
-    private final IncidentRepository incidentRepository;
+    private final IncidentCacheService incidentCacheService;
+    private final IncidentMemoryService incidentMemoryService;
     private final AnomalyRepository anomalyRepository;
     private final AiResultPublisher aiResultPublisher;
 
@@ -68,7 +70,7 @@ public class AnomalyConsumer {
             entity.setTokensUsed(0);
             entity.setModelVersion(llmClient.modelLabel());
 
-            incidentRepository.save(entity);
+            incidentCacheService.save(entity);
 
             anomalyRepository.updateStatus(anomaly.getAnomalyId(), "AI_PARSE_FAILED");
             return;
@@ -85,7 +87,7 @@ public class AnomalyConsumer {
         entity.setTokensUsed(0);
         entity.setModelVersion(llmClient.modelLabel());
 
-        IncidentEntity saved = incidentRepository.save(entity);
+        IncidentEntity saved = incidentCacheService.save(entity);
 
         anomalyRepository.updateStatus(anomaly.getAnomalyId(), "RESOLVED");
 
@@ -96,7 +98,7 @@ public class AnomalyConsumer {
     }
 
     private String buildPrompt(AnomalyMessage a) {
-        //needed to improve promptiing way to increase previous context
+        String ragContext = incidentMemoryService.buildRelevantContext(a);
         return """
                 You are an expert Site Reliability Engineer analyzing a production anomaly.
 
@@ -107,6 +109,9 @@ public class AnomalyConsumer {
                 Z-Score: %.2f (baseline mean: %.1f errors/min, current: %d errors/min)
                 Window: %s to %s
 
+                === RETRIEVED HISTORICAL CONTEXT ===
+                %s
+
                 Respond ONLY with a valid JSON object. No text before or after it. No markdown fences.
                 """.formatted(
                 a.getServiceId(),
@@ -116,6 +121,7 @@ public class AnomalyConsumer {
                 a.getBaselineMean(),
                 a.getErrorCount(),
                 a.getWindowStart(),
-                a.getWindowEnd());
+                a.getWindowEnd(),
+                ragContext);
     }
 }
