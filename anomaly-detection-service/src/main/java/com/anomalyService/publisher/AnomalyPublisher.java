@@ -31,11 +31,7 @@ public class AnomalyPublisher {
                 .logSample(entity.getLogSample())
                 .build();
 
-        kafkaTemplate.send("anomalies", entity.getServiceId(), msg)
-                .whenComplete((result, ex) -> {
-                    if (ex != null) {
-                        log.error("Failed to publish anomaly {}: {}", entity.getId(), ex.getMessage(), ex);
-                    }
-                });
+        kafkaTemplate.send("anomalies", entity.getServiceId(), msg).join();
+        log.debug("Published anomaly {} for service {}", entity.getId(), entity.getServiceId());
     }
 }

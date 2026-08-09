@@ -55,6 +55,10 @@ public class IncidentCacheService {
         return result;
     }
 
+    public IncidentEntity findByAnomalyId(String anomalyId) {
+        return incidentRepository.findByAnomalyId(anomalyId);
+    }
+
     @Transactional
     @CacheEvict(value = {INCIDENT_LIST_CACHE, INCIDENT_BY_ID_CACHE}, allEntries = true)
     public IncidentEntity save(IncidentEntity entity) {

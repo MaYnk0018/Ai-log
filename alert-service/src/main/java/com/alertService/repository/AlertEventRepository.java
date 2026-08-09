@@ -16,7 +16,7 @@ public interface AlertEventRepository extends JpaRepository<AlertEvent, String> 
         SELECT COUNT(*) FROM alert_events ae
         JOIN alert_rules ar ON ae.rule_id = ar.id
         WHERE ae.rule_id = :ruleId
-          AND ar.service_id = :serviceId
+          AND (ar.service_id IS NULL OR ar.service_id = :serviceId)
           AND ae.fired_at > :cutoff
         """, nativeQuery = true)
     long countRecentFirings(

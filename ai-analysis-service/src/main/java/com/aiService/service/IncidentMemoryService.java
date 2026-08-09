@@ -31,23 +31,22 @@ public class IncidentMemoryService {
 
     private final JdbcTemplate jdbcTemplate;
 
-    public String buildRelevantContext(AnomalyMessage anomaly) {
+    public Retrieval retrieve(AnomalyMessage anomaly) {
         List<String> keywords = extractKeywords(anomaly.getLogSample());
         List<Map<String, Object>> rows = jdbcTemplate.queryForList(
                 """
-                SELECT i.id, i.hypothesis, i.suggested_actions, a.service_id, a.severity, i.created_at
+                SELECT i.id, i.hypothesis, i.suggested_actions, a.log_sample,
+                       a.service_id, a.severity, i.created_at
                 FROM incidents i
                 JOIN anomalies a ON a.id = i.anomaly_id
-                WHERE a.service_id = ?
                 ORDER BY i.created_at DESC
-                LIMIT 5
-                """,
-                anomaly.getServiceId()
+                LIMIT 50
+                """
         );
 
         if (rows.isEmpty()) {
             log.debug("No historical incidents found for service={} so RAG context is empty.", anomaly.getServiceId());
-            return "No similar past incidents were available for retrieval.";
+            return Retrieval.empty();
         }
 
         List<HistoricalIncident> candidates = rows.stream()
@@ -55,20 +54,22 @@ public class IncidentMemoryService {
                 .toList();
 
         List<HistoricalIncident> ranked = candidates.stream()
-                .sorted((left, right) -> Integer.compare(
-                        score(right, anomaly.getServiceId(), anomaly.getSeverity(), keywords),
-                        score(left, anomaly.getServiceId(), anomaly.getSeverity(), keywords)))
+                .map(candidate -> candidate.withScore(
+                        score(candidate, anomaly.getServiceId(), anomaly.getSeverity(), keywords)))
+                .filter(candidate -> candidate.score() > 0)
+                .sorted((left, right) -> Integer.compare(right.score(), left.score()))
                 .limit(3)
                 .toList();
 
         if (ranked.isEmpty()) {
-            return "No similar past incidents were available for retrieval.";
+            return Retrieval.empty();
         }
 
-        return ranked.stream()
+        String context = ranked.stream()
                 .map(hi -> "- incidentId=%s severity=%s service=%s score=%s hypothesis=%s actions=%s"
                         .formatted(hi.id(), hi.severity(), hi.serviceId(), hi.score(), hi.hypothesis(), hi.suggestedActions()))
                 .collect(Collectors.joining("\n"));
+        return new Retrieval(context, ranked.stream().map(HistoricalIncident::id).toList());
     }
 
     private HistoricalIncident toCandidate(Map<String, Object> row) {
@@ -76,7 +77,7 @@ public class IncidentMemoryService {
                 String.valueOf(row.get("id")),
                 String.valueOf(row.get("service_id")),
                 String.valueOf(row.get("severity")),
-                String.valueOf(row.get("hypothesis")),
+                String.valueOf(row.get("hypothesis")) + " " + String.valueOf(row.get("log_sample")),
                 String.valueOf(row.get("suggested_actions")),
                 0
         );
@@ -138,6 +139,16 @@ public class IncidentMemoryService {
         return tokens;
     }
 
+    public record Retrieval(String context, List<String> incidentIds) {
+        static Retrieval empty() {
+            return new Retrieval("No similar past incidents were available for retrieval.", List.of());
+        }
+    }
+
     private record HistoricalIncident(String id, String serviceId, String severity, String hypothesis,
-                                      String suggestedActions, int score) {}
+                                      String suggestedActions, int score) {
+        HistoricalIncident withScore(int value) {
+            return new HistoricalIncident(id, serviceId, severity, hypothesis, suggestedActions, value);
+        }
+    }
 }

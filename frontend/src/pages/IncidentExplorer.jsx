@@ -9,11 +9,7 @@ export default function IncidentExplorer() {
 
   useEffect(() => {
     const anomalyId = selected?.id ?? selected?.anomalyId
-    if (!anomalyId) {
-      setIncident(null)
-      setError(null)
-      return
-    }
+    if (!anomalyId) return
 
     getIncidentByAnomalyId(anomalyId)
       .then((data) => {
@@ -36,7 +32,7 @@ export default function IncidentExplorer() {
           Selected anomaly: {selected ? (selected.id ?? selected.anomalyId) : 'none'}
         </div>
 
-        {incident ? (
+        {selected && incident ? (
           <div style={{ display: 'grid', gap: 10, marginTop: 16 }}>
             <div><strong>Incident ID:</strong> {incident.id}</div>
             <div><strong>Hypothesis:</strong> {incident.hypothesis}</div>

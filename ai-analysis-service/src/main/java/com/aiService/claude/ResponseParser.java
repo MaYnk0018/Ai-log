@@ -19,6 +19,13 @@ public class ResponseParser {
         try {
             String json = unwrapPossibleMarkdownFence(response.trim());
             JsonNode root = objectMapper.readTree(json);
+            if (!root.isObject()
+                    || root.path("hypothesis").asText().isBlank()
+                    || !root.path("confidence").isNumber()
+                    || !root.path("affected_components").isArray()
+                    || !root.path("suggested_actions").isArray()) {
+                throw new IllegalArgumentException("LLM response is missing required incident fields");
+            }
 
             return ParsedIncident.builder()
                     .hypothesis(root.path("hypothesis").asText())

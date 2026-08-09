@@ -14,7 +14,7 @@ public class RawLogConsumer {
 
     private final LogBatcher logBatcher;
 
-    @KafkaListener(topics = "raw-logs", groupId = "logmind-consumers", containerFactory  = "kafkaListenerContainerFactory")
+    @KafkaListener(topics = "raw-logs", groupId = "storage-group", containerFactory = "batchKafkaListenerContainerFactory")
     public void consume(List<RawLogMessage> messages, Acknowledgment ack) {
         logBatcher.addAll(messages);
         ack.acknowledge();

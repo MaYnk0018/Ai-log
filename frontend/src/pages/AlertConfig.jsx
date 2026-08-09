@@ -1,15 +1,19 @@
 import { useEffect, useState } from 'react'
-import { createRule, deleteRule, getAlertRules, toggleRule } from '../api/alerts'
+import { createRule, deleteRule, getAlertEvents, getAlertRules, toggleRule } from '../api/alerts'
 import AlertRuleForm from '../components/AlertRuleForm'
 
 export default function AlertConfig() {
   const [rules, setRules] = useState([])
+  const [events, setEvents] = useState([])
   const [error, setError] = useState(null)
 
-  const refresh = () =>
-    getAlertRules()
-      .then(setRules)
-      .catch((e) => setError(String(e.message ?? e)))
+  const refresh = () => Promise.all([getAlertRules(), getAlertEvents()])
+    .then(([nextRules, nextEvents]) => {
+      setRules(Array.isArray(nextRules) ? nextRules : [])
+      setEvents(Array.isArray(nextEvents) ? nextEvents : [])
+      setError(null)
+    })
+    .catch((e) => setError(String(e.message ?? e)))
 
   useEffect(() => {
     refresh()
@@ -62,6 +66,25 @@ export default function AlertConfig() {
                 <td colSpan={8} className="muted">No rules yet.</td>
               </tr>
             ) : null}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="card">
+        <div className="pageTitle">Recent Alert Deliveries</div>
+        <table className="table" style={{ marginTop: 8 }}>
+          <thead><tr><th>Fired</th><th>Service</th><th>Severity</th><th>Incident</th><th>Delivered</th></tr></thead>
+          <tbody>
+            {events.map((event) => (
+              <tr key={event.id}>
+                <td className="muted">{String(event.firedAt ?? '')}</td>
+                <td>{event.payload?.serviceId ?? '—'}</td>
+                <td><span className="pill">{event.payload?.severity ?? '—'}</span></td>
+                <td className="muted">{event.payload?.incidentId ?? event.anomalyId ?? '—'}</td>
+                <td className="muted">{event.delivered ? 'Delivered' : 'Failed'}</td>
+              </tr>
+            ))}
+            {events.length === 0 ? <tr><td colSpan={5} className="muted">No alert events yet.</td></tr> : null}
           </tbody>
         </table>
       </div>

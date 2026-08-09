@@ -32,13 +32,8 @@ public class AiResultPublisher {
                 .errorCount(anomaly.getErrorCount())
                 .build();
 
-        kafkaTemplate.send("ai-results", anomaly.getAnomalyId(), msg)
-                .whenComplete((result, ex) -> {
-                    if (ex != null) {
-                        log.error("Failed to publish ai-result for anomalyId={}: {}",
-                                anomaly.getAnomalyId(), ex.getMessage(), ex);
-                    }
-                });
+        kafkaTemplate.send("ai-results", anomaly.getAnomalyId(), msg).join();
+        log.debug("Published ai-result for anomalyId={} incidentId={}", anomaly.getAnomalyId(), incident.getId());
     }
 }
 

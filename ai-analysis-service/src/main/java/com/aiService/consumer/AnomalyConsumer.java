@@ -15,6 +15,8 @@ import com.aiService.llm.LlmClient;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import lombok.extern.slf4j.Slf4j;
+import java.util.LinkedHashSet;
+import java.util.List;
 
 @Slf4j
 @Component
@@ -45,7 +47,16 @@ public class AnomalyConsumer {
     }
 
     private void runAnalysis(AnomalyMessage anomaly) {
-        String prompt = buildPrompt(anomaly);
+        IncidentEntity existing = incidentCacheService.findByAnomalyId(anomaly.getAnomalyId());
+        if (existing != null) {
+            anomalyRepository.updateStatus(anomaly.getAnomalyId(), "RESOLVED");
+            aiResultPublisher.publish(anomaly, existing, toParsed(existing));
+            log.info("Re-published existing incident for duplicate anomalyId={}", anomaly.getAnomalyId());
+            return;
+        }
+
+        IncidentMemoryService.Retrieval retrieval = incidentMemoryService.retrieve(anomaly);
+        String prompt = buildPrompt(anomaly, retrieval.context());
 
         anomalyRepository.updateStatus(anomaly.getAnomalyId(), "ANALYZING");
 
@@ -53,6 +64,13 @@ public class AnomalyConsumer {
 
         String raw = llmClient.analyze(prompt);
         ParsedIncident parsed = responseParser.parse(raw);
+        if (parsed.isParseSuccess()) {
+            LinkedHashSet<String> similarIds = new LinkedHashSet<>(retrieval.incidentIds());
+            if (parsed.getSimilarIncidentIds() != null) {
+                similarIds.addAll(parsed.getSimilarIncidentIds());
+            }
+            parsed.setSimilarIncidentIds(List.copyOf(similarIds));
+        }
 
         if (!parsed.isParseSuccess()) {
             // save failed analysis for debugging
@@ -72,7 +90,8 @@ public class AnomalyConsumer {
 
             incidentCacheService.save(entity);
 
-            anomalyRepository.updateStatus(anomaly.getAnomalyId(), "AI_PARSE_FAILED");
+            // OPEN is part of the shared schema and makes the failed analysis retryable/visible.
+            anomalyRepository.updateStatus(anomaly.getAnomalyId(), "OPEN");
             return;
         }
         IncidentEntity entity = new IncidentEntity();
@@ -97,8 +116,7 @@ public class AnomalyConsumer {
                 saved.getId(), anomaly.getAnomalyId(), anomaly.getServiceId());
     }
 
-    private String buildPrompt(AnomalyMessage a) {
-        String ragContext = incidentMemoryService.buildRelevantContext(a);
+    private String buildPrompt(AnomalyMessage a, String ragContext) {
         return """
                 You are an expert Site Reliability Engineer analyzing a production anomaly.
 
@@ -112,7 +130,9 @@ public class AnomalyConsumer {
                 === RETRIEVED HISTORICAL CONTEXT ===
                 %s
 
-                Respond ONLY with a valid JSON object. No text before or after it. No markdown fences.
+                Respond ONLY with a valid JSON object using this exact shape:
+                {"hypothesis":"...","confidence":0.0,"affected_components":[],"suggested_actions":[],"similar_incident_ids":[]}
+                Use only retrieved incidentId values in similar_incident_ids. No markdown fences.
                 """.formatted(
                 a.getServiceId(),
                 a.getDetectedAt(),
@@ -123,5 +143,16 @@ public class AnomalyConsumer {
                 a.getWindowStart(),
                 a.getWindowEnd(),
                 ragContext);
+    }
+
+    private ParsedIncident toParsed(IncidentEntity incident) {
+        return ParsedIncident.builder()
+                .hypothesis(incident.getHypothesis())
+                .confidence(incident.getConfidence())
+                .affectedComponents(incident.getAffectedComponents())
+                .suggestedActions(incident.getSuggestedActions())
+                .similarIncidentIds(incident.getSimilarIncidentIds())
+                .parseSuccess(true)
+                .build();
     }
 }

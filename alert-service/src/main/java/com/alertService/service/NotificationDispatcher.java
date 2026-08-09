@@ -52,6 +52,7 @@ public class NotificationDispatcher {
     private Map<String, Object> buildPayload(AlertRule rule, AiResultMessage msg) {
         return Map.of(
                 "anomalyId", msg.getAnomalyId(),
+                "incidentId", msg.getIncidentId(),
                 "serviceId", msg.getServiceId(),
                 "severity", msg.getSeverity(),
                 "zScore", msg.getZScore(),

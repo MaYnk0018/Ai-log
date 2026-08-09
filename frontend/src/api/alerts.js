@@ -4,6 +4,10 @@ export function getAlertRules() {
   return httpGet('/api/alerts/alert-rules')
 }
 
+export function getAlertEvents() {
+  return httpGet('/api/alerts/alert-events')
+}
+
 export function createRule(rule) {
   return httpPost('/api/alerts/alert-rules', rule)
 }
